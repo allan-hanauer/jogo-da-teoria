@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulação de Seleção Natural</title>
+<style>
+body {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  height: 100vh;
+  background: #1e1e1e;
+  color: white;
+  font-family: "Segoe UI", sans-serif;
+  overflow: hidden;
+}
+#simulacao {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  position: relative;
+}
+.habitat {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #000;
+}
+#ar { background: linear-gradient(to bottom right, #a3d9ff, #87ceeb); }
+#agua { background: linear-gradient(to bottom right, #1e90ff, #0047ab); }
+#floresta { background: linear-gradient(to bottom right, #2e8b57, #145214); }
+#neve { background: linear-gradient(to bottom right, #ffffff, #cfe4ff); }
+#centro {
+  position: absolute;
+  background: radial-gradient(circle, #808080 0%, #404040 80%);
+  width: 200px;
+  height: 200px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px solid #000;
+  z-index: 10;
+}
+.bolha {
+  position: absolute;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  border: 2px solid black;
+  transition: background-color 2s linear;
+}
+.nova { animation: nascer 0.5s ease-out; }
+@keyframes nascer {
+  from { transform: scale(0); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+#painel {
+  background: #111;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-left: 3px solid #333;
+}
+h2 { text-align: center; color: #00d4ff; }
+.info {
+  background: #222;
+  padding: 10px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.habitat-nome { text-transform: capitalize; }
+</style>
+</head>
+<body>
+<div id="simulacao">
+  <div class="habitat" id="ar"></div>
+  <div class="habitat" id="agua"></div>
+  <div class="habitat" id="floresta"></div>
+  <div class="habitat" id="neve"></div>
+  <div id="centro"></div>
+</div>
+
+<div id="painel">
+  <div>
+    <h2>SELEÇÃO NATURAL</h2>
+    <div class="info">
+      <p><b>Ciclo:</b> <span id="ciclo">0</span></p>
+      <p><b>População:</b> <span id="popTotal">0</span></p>
+    </div>
+    <div class="info" id="habitatsInfo"></div>
+  </div>
+  <p style="text-align:center; font-size:12px; opacity:0.6;">
+    Simulação completa: evolução limitada à perfeição, repulsão e reprodução controlada.
+  </p>
+</div>
+
+<script>
+const habitats = document.querySelectorAll('.habitat');
+const centro = document.getElementById('centro');
+const cores = {
+  ar: [135,206,235],
+  agua: [30,144,255],
+  floresta: [34,139,34],
+  neve: [240,248,255],
+  centro: [128,128,128]
+};
+
+const LIMITE_POP = 70;
+const VIDA_MAX = 40;
+const CICLO_INTERVAL = 500;
+const bolhas = [];
+let ciclo = 0;
+
+function criarBolhaEntre(habitat, corBase="128,128,128", descendente=false, x, y){
+  const b = document.createElement('div');
+  b.classList.add('bolha','nova');
+  b.dataset.habitat = habitat.id;
+  b.dataset.color = corBase;
+  b.dataset.vida = 0;
+  b.dataset.descendente = descendente;
+
+  b.style.backgroundColor = `rgb(${corBase})`;
+  b.style.left = x+'px';
+  b.style.top = y+'px';
+
+  const speed = 0.8;
+  const angle = Math.random()*2*Math.PI;
+  b.vx = Math.cos(angle)*speed;
+  b.vy = Math.sin(angle)*speed;
+
+  habitat.appendChild(b);
+  bolhas.push(b);
+}
+
+function corMutada(corBase){
+  let [r,g,b] = corBase.split(',').map(Number);
+  const mut = 10;
+  r = Math.min(255, Math.max(0, r + (Math.random()*2-1)*mut));
+  g = Math.min(255, Math.max(0, g + (Math.random()*2-1)*mut));
+  b = Math.min(255, Math.max(0, b + (Math.random()*2-1)*mut));
+  return `${r},${g},${b}`;
+}
+
+function distanciaCor(c1,c2){
+  const [r1,g1,b1] = c1.split(',').map(Number);
+  const [r2,g2,b2] = c2.split(',').map(Number);
+  return Math.sqrt((r1-r2)**2 + (g1-g2)**2 + (b1-b2)**2);
+}
+
+for(let i=0;i<50;i++) criarBolhaEntre(centro,"128,128,128",false,
+  Math.random()*(centro.clientWidth-10),
+  Math.random()*(centro.clientHeight-10)
+);
+function cicloVida(){
+  ciclo++;
+  document.getElementById('ciclo').textContent = ciclo;
+  const stats = {ar:0,agua:0,floresta:0,neve:0,centro:0};
+  const adapt = {ar:0,agua:0,floresta:0,neve:0,centro:0};
+
+  for(let i=bolhas.length-1;i>=0;i--){
+    const b = bolhas[i];
+    const hab = document.getElementById(b.dataset.habitat);
+    const [hr,hg,hb] = cores[b.dataset.habitat];
+    let [r,g,bb] = b.dataset.color.split(',').map(Number);
+    stats[b.dataset.habitat]++;
+    adapt[b.dataset.habitat] += 255-distanciaCor(b.dataset.color,cores[b.dataset.habitat].join(','));
+    const proximos = bolhas.filter(o =>
+      o !== b &&
+      o.dataset.habitat === b.dataset.habitat &&
+      Math.sqrt(
+        (parseFloat(o.style.left)-parseFloat(b.style.left))**2 +
+        (parseFloat(o.style.top)-parseFloat(b.style.top))**2
+      ) < 30
+    );
+    if(proximos.length > 5){
+      let centroX=0,centroY=0;
+      proximos.forEach(p=>{
+        centroX+=parseFloat(p.style.left);
+        centroY+=parseFloat(p.style.top);
+      });
+      centroX/=proximos.length;
+      centroY/=proximos.length;
+      const dx = parseFloat(b.style.left)-centroX;
+      const dy = parseFloat(b.style.top)-centroY;
+      const dist = Math.sqrt(dx*dx+dy*dy)||1;
+      const repulsao=0.3;
+      b.vx += (dx/dist)*repulsao;
+      b.vy += (dy/dist)*repulsao;
+      const maxVel=1.2;
+      const vel = Math.sqrt(b.vx*b.vx + b.vy*b.vy);
+      if(vel>maxVel){ b.vx=(b.vx/vel)*maxVel; b.vy=(b.vy/vel)*maxVel; }
+    }
+    let x = parseFloat(b.style.left)+b.vx;
+    let y = parseFloat(b.style.top)+b.vy;
+    const w = hab.clientWidth-10;
+    const h = hab.clientHeight-10;
+    if(x<0||x>w) b.vx*=-1;
+    if(y<0||y>h) b.vy*=-1;
+    b.style.left=Math.min(Math.max(0,x),w)+'px';
+    b.style.top=Math.min(Math.max(0,y),h)+'px';
+
+    const corIdeal = cores[b.dataset.habitat];
+    if(distanciaCor(b.dataset.color, corIdeal.join(',')) > 1 && b.dataset.habitat!=="centro"){
+      const adaptRate = 0.05;
+      r += (corIdeal[0]-r)*adaptRate;
+      g += (corIdeal[1]-g)*adaptRate;
+      bb += (corIdeal[2]-bb)*adaptRate;
+      b.dataset.color = `${r},${g},${bb}`;
+      b.style.backgroundColor = `rgb(${r},${g},${bb})`;
+    }
+
+    if(Math.random()<0.15){
+      const parceiros = bolhas.filter(o=>o!==b && o.dataset.habitat===b.dataset.habitat);
+      parceiros.forEach(p=>{
+        const dx=parseFloat(b.style.left)-parseFloat(p.style.left);
+        const dy=parseFloat(b.style.top)-parseFloat(p.style.top);
+        const dist=Math.sqrt(dx*dx+dy*dy);
+        if(dist<20){
+          const vizinhos=bolhas.filter(o=>
+            o.dataset.habitat===b.dataset.habitat &&
+            Math.sqrt(
+              (parseFloat(o.style.left)-parseFloat(b.style.left))**2 +
+              (parseFloat(o.style.top)-parseFloat(b.style.top))**2
+            )<20
+          );
+          if(vizinhos.length<10 && Math.random()<0.5){
+            const x=(parseFloat(b.style.left)+parseFloat(p.style.left))/2;
+            const y=(parseFloat(b.style.top)+parseFloat(p.style.top))/2;
+            const novaCor = corMutada(b.dataset.color);
+            criarBolhaEntre(hab,novaCor,true,x,y);
+          }
+        }
+      });
+    }
+
+    if(stats[b.dataset.habitat]>LIMITE_POP && Math.random()<0.02){
+      const destinos=["ar","agua","floresta","neve"];
+      const novo = document.getElementById(destinos[Math.floor(Math.random()*destinos.length)]);
+      b.dataset.habitat=novo.id;
+      novo.appendChild(b);
+    }
+
+    const distCor = distanciaCor(b.dataset.color,cores[b.dataset.habitat].join(','));
+    const chanceMorte=0.05+distCor/5000;
+    b.dataset.vida++;
+    if(Math.random()<chanceMorte || b.dataset.vida>VIDA_MAX){
+      b.remove();
+      bolhas.splice(i,1);
+    }
+  }
+
+  document.getElementById('popTotal').textContent = bolhas.length;
+  document.getElementById('habitatsInfo').innerHTML = Object.keys(stats)
+    .map(h=>`<p><b class="habitat-nome">${h}</b>: ${stats[h]} | Adaptação média: ${stats[h]? (adapt[h]/stats[h]).toFixed(1):0}</p>`).join('');
+}
+
+setInterval(cicloVida,CICLO_INTERVAL);
+</script>
+</body>
+</html>
